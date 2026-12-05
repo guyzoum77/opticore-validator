@@ -36,23 +36,24 @@ import {CurrencyOptionsInterface} from "../interfaces/currencyOptions.interface"
 export function currencyRule(value: any, options?: CurrencyOptionsInterface): boolean {
     if (typeof value !== 'string') return false;
 
+    // `??`, not `||`: with `||` an explicit `false` (allow_negatives, allow_decimal) fell back to the `true` default
     const defaultOptions: CurrencyOptionsInterface = {
-        symbol: options?.symbol || '$',
-        symbol_position: options?.symbol_position || 'prefix',
-        require_symbol: options?.require_symbol || false,
-        allow_space_after_symbol: options?.allow_space_after_symbol || false,
-        symbol_after_digits: options?.symbol_after_digits || false,
-        allow_negatives: options?.allow_negatives || true,
-        parens_for_negatives: options?.parens_for_negatives || false,
-        negative_sign_before_digits: options?.negative_sign_before_digits || false,
-        negative_sign_after_digits: options?.negative_sign_after_digits || false,
-        allow_negative_sign_placeholder: options?.allow_negative_sign_placeholder || false,
-        thousands_separator: options?.thousands_separator || ',',
-        decimal_separator: options?.decimal_separator || '.',
-        allow_decimal: options?.allow_decimal || true,
-        require_decimal: options?.require_decimal || false,
-        digits_after_decimal: options?.digits_after_decimal || [2],
-        allow_space_after_digits: options?.allow_space_after_digits || false,
+        symbol: options?.symbol ?? '$',
+        symbol_position: options?.symbol_position ?? 'prefix',
+        require_symbol: options?.require_symbol ?? false,
+        allow_space_after_symbol: options?.allow_space_after_symbol ?? false,
+        symbol_after_digits: options?.symbol_after_digits ?? false,
+        allow_negatives: options?.allow_negatives ?? true,
+        parens_for_negatives: options?.parens_for_negatives ?? false,
+        negative_sign_before_digits: options?.negative_sign_before_digits ?? false,
+        negative_sign_after_digits: options?.negative_sign_after_digits ?? false,
+        allow_negative_sign_placeholder: options?.allow_negative_sign_placeholder ?? false,
+        thousands_separator: options?.thousands_separator ?? ',',
+        decimal_separator: options?.decimal_separator ?? '.',
+        allow_decimal: options?.allow_decimal ?? true,
+        require_decimal: options?.require_decimal ?? false,
+        digits_after_decimal: options?.digits_after_decimal ?? [2],
+        allow_space_after_digits: options?.allow_space_after_digits ?? false,
     };
     const {
         symbol,
@@ -117,6 +118,9 @@ export function currencyRule(value: any, options?: CurrencyOptionsInterface): bo
     // Thousands separator handling
     if (thousands_separator) {
         regexPattern += `${escapedThousandsSeparator}\\d{3})*`;
+    } else {
+        // No thousands separator (now reachable with an explicit ""): any number of digits, group closed
+        regexPattern += "\\d*)";
     }
 
     // Decimal part

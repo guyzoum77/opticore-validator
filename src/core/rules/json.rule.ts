@@ -5,6 +5,8 @@
  * @returns {boolean} - True if the value is a valid JSON string, false otherwise.
  */
 export function jsonRule(value: any): boolean {
+    // JSON.parse would coerce a number, boolean, null or array to a string and accept it
+    if (typeof value !== "string") return false;
     try {
         // Attempt to parse the string as JSON
         JSON.parse(value);

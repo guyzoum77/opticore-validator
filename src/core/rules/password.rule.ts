@@ -1,8 +1,9 @@
 export function passwordRule(value: any): boolean {
     if (typeof value !== "string") return false;
-    const passwordRegex: RegExp = /^(?=.*[A-Za-z])(?=.*\d)[A-Za-z\d]{8,}$/;
+    // 8 to 128 characters of any kind (special characters and spaces are allowed, they make a password stronger),
+    // with at least one letter and one digit. The upper bound keeps hashing cost bounded.
+    if (value.length < 8 || value.length > 128) return false;
 
-    // Minimum eight characters, at least one letter and one number
-    return passwordRegex.test(value);
+    return /[A-Za-z]/.test(value) && /\d/.test(value);
 }
   

@@ -7,7 +7,9 @@ export function emailRule(value: any): boolean {
     if (value.length > 254) {
         return false;
     }
-    const emailRegex: RegExp = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    // RFC 5322 "specials" (<>()[]\\,;:") and whitespace are not allowed outside a quoted local part: rejecting them
+    // keeps markup such as "<script>" out of a value accepted as an email address
+    const emailRegex: RegExp = /^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[^\s@<>()[\]\\,;:"]+$/;
 
     return emailRegex.test(value);
 }

@@ -13,9 +13,14 @@ export function latLongRule(value: any): boolean {
     // Ensure there are exactly two parts
     if (parts.length !== 2) return false;
 
-    // Parse the parts as numbers
-    const latitude: number = parseFloat(parts[0].trim());
-    const longitude: number = parseFloat(parts[1].trim());
+    // Each part must be a plain decimal number as a whole: parseFloat alone accepted "12abc" or "1e1x"
+    const decimal: RegExp = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/;
+    const latText: string = parts[0].trim();
+    const longText: string = parts[1].trim();
+    if (!decimal.test(latText) || !decimal.test(longText)) return false;
+
+    const latitude: number = Number(latText);
+    const longitude: number = Number(longText);
 
     // Check if both latitude and longitude are valid numbers within their respective ranges
     const isValidLatitude: boolean = latitude >= -90 && latitude <= 90;

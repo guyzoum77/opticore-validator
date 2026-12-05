@@ -3,6 +3,8 @@ import { chalk } from "./utils/chalk.utils";
 
 import { makeValidatorCommand } from "./commands/makeValidator.command";
 
+export { identifierError } from "./utils/identifier.utils";
+
 export const VALIDATOR_VERSION = "1.1.0";
 
 export const helpConfig = {

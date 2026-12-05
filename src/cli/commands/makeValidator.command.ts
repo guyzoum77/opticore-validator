@@ -5,6 +5,7 @@ import colors from "ansi-colors";
 import { intro, outro, select, text, confirm, isCancel, cancel, log } from "@clack/prompts";
 import { listFeatures, featureValidatorsDir } from "../utils/features.utils";
 import { isKnownRule, printRulesTable } from "../utils/rulesCatalog.utils";
+import { identifierError } from "../utils/identifier.utils";
 
 interface RuleEntry {
     rule: string;
@@ -117,6 +118,11 @@ async function promptSchemaFields(schemaKey: string): Promise<SchemaFields> {
         if (fieldName === "") {
             break;
         }
+        const fieldError: string | undefined = identifierError(fieldName);
+        if (fieldError) {
+            log.error(fieldError);
+            continue;
+        }
 
         const rules: RuleEntry[] = await promptFieldRules(fieldName);
         fields[fieldName] = rules;
@@ -146,6 +152,11 @@ async function promptSchemas(): Promise<Map<string, SchemaFields>> {
         }
 
         const schemaKey: string = toCamelCase(raw);
+        const schemaError: string | undefined = identifierError(schemaKey);
+        if (schemaError) {
+            log.error(schemaError);
+            continue;
+        }
         const fields: SchemaFields = await promptSchemaFields(schemaKey);
         schemas.set(schemaKey, fields);
         log.success(chalk.green("schema ") + chalk.white.bold(`${schemaKey}Schema`) + chalk.green(" added."));
@@ -178,6 +189,11 @@ async function promptEnums(): Promise<Record<string, string[]>> {
         const field: string = (fieldInput as string).trim();
         if (field === "") {
             break;
+        }
+        const enumFieldError: string | undefined = identifierError(field);
+        if (enumFieldError) {
+            log.error(enumFieldError);
+            continue;
         }
 
         const valuesInput = await text({ message: `Allowed values for ${field}` + chalk.dim(" (comma-separated):") });

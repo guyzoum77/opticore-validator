@@ -146,3 +146,126 @@ test("currency: the pattern is anchored at the end whatever the symbol", () => {
     assert.equal(passes("currency", "€1,000.00", { symbol: "€" }), true);
     assert.equal(passes("currency", "1,000.00garbage", { symbol: "€" }), false);
 });
+
+// ---- type confusion: string rules must not coerce arrays, objects or numbers ----
+
+test("string rules reject arrays, objects and numbers instead of coercing them", () => {
+    const cases = {
+        digit: "123", url: "https://x.com", ipv4: "10.0.0.1", ipv6: "2001:0db8:0000:0000:0000:ff00:0042:8329",
+        ip: "10.0.0.1", dateTime: "2024-01-01T10:00:00Z", rc: "ABC123456", issn: "2049-3630", json: '{"a":1}',
+        bn: "978-0-306-40615-7",
+    };
+    for (const [rule, valid] of Object.entries(cases)) {
+        assert.equal(passes(rule, valid), true, `${rule} accepts ${valid}`);
+        for (const hostile of [[valid], { toString: () => valid }, 123, true, null]) {
+            assert.equal(passes(rule, hostile), false, `${rule} rejects ${JSON.stringify(hostile)}`);
+        }
+    }
+    assert.equal(passes("json", 5), false, "a number is not a JSON string");
+});
+
+test("bn: no 500 on a number, valid ISBN-10/13 accepted with or without delimiters", () => {
+    assert.doesNotThrow(() => new Validator({ f: [{ rule: "bn" }] }).validate({ f: 9780306406157 }));
+    for (const isbn of ["0-306-40615-2", "0306406152", "080442957X", "0 8044 2957 x", "978-0-306-40615-7", "9780306406157"]) {
+        assert.equal(passes("bn", isbn), true, isbn);
+    }
+    for (const isbn of ["0306406153", "9780306406158", "97803064061", "0306a06152", "978|0306406157"]) {
+        assert.equal(passes("bn", isbn), false, isbn);
+    }
+});
+
+// ---- permissive rules ----
+
+test("latLong: each coordinate must be a whole decimal number", () => {
+    assert.equal(passes("latLong", "45.5, -73.6"), true);
+    assert.equal(passes("latLong", "12abc,3"), false);
+    assert.equal(passes("latLong", "1e1,3"), false);
+    assert.equal(passes("latLong", "45,"), false);
+    assert.equal(passes("latLong", "91,0"), false);
+});
+
+test("divisibleBy: a string must be a whole decimal number", () => {
+    assert.equal(passes("divisibleBy", "10", 5), true);
+    assert.equal(passes("divisibleBy", 10, 5), true);
+    assert.equal(passes("divisibleBy", "10abc", 5), false);
+    assert.equal(passes("divisibleBy", "", 5), false);
+    assert.equal(passes("divisibleBy", "0x10", 4), false);
+    assert.equal(passes("divisibleBy", Infinity, 5), false);
+});
+
+test("currency: an explicit false option is honoured", () => {
+    assert.equal(passes("currency", "1,000.50"), true);
+    assert.equal(passes("currency", "1,000.50", { allow_decimal: false }), false);
+    assert.equal(passes("currency", "1000", { thousands_separator: "" }), true);
+});
+
+test("integer: only safe integers", () => {
+    assert.equal(passes("integer", 42), true);
+    assert.equal(passes("integer", 1e300), false);
+    assert.equal(passes("integer", 2 ** 53), false);
+    assert.equal(passes("integer", "42"), false);
+});
+
+test("creditCard: characters other than digits, spaces and dashes reject the value", () => {
+    assert.equal(passes("creditCard", "4111 1111 1111 1111"), true);
+    assert.equal(passes("creditCard", "4111-1111-1111-1111"), true);
+    assert.equal(passes("creditCard", "4111<script>1111 1111 1111"), false);
+    assert.equal(passes("creditCard", "4111a1111b1111c1111"), false);
+});
+
+test("password: any character allowed, 8 to 128 characters, a letter and a digit", () => {
+    assert.equal(passes("password", "Sup3r-S3cret! é"), true);
+    assert.equal(passes("password", "abcdefg1"), true);
+    assert.equal(passes("password", "abc1"), false);
+    assert.equal(passes("password", "abcdefgh"), false);
+    assert.equal(passes("password", "a1".repeat(64)), true);
+    assert.equal(passes("password", "a1".repeat(64) + "x"), false);
+});
+
+test("jwt and email: empty segments and markup are rejected", () => {
+    assert.equal(passes("jwt", ".."), false);
+    assert.equal(passes("jwt", "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2ln"), true);
+    assert.equal(passes("email", "<script>alert(1)</script>@x.com"), false);
+    assert.equal(passes("email", "o'brien+tag@example.com"), true);
+});
+
+// ---- validate(): unknown fields (mass assignment) ----
+
+const runWith = (schema, body, options) => {
+    const res = { code: undefined, body: undefined, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } };
+    let nextCalled = false;
+    const req = { body, method: "POST", originalUrl: "/x" };
+    validate(schema, { role: ["user"] }, options)(req, res, () => { nextCalled = true; });
+    return { req, res, nextCalled };
+};
+
+test("validate(): unknown fields pass by default, are rejected with forbidUnknown, removed with stripUnknown", () => {
+    const schema = { name: [{ rule: "string" }] };
+    const body = () => JSON.parse('{"name":"a","role":"user","isAdmin":true,"__proto__":{"x":1}}');
+
+    const lax = runWith(schema, body());
+    assert.equal(lax.nextCalled, true);
+    assert.equal(lax.req.body.isAdmin, true);
+
+    const strict = runWith(schema, body(), { forbidUnknown: true });
+    assert.equal(strict.nextCalled, false);
+    assert.equal(strict.res.code, 400);
+    assert.ok(JSON.stringify(strict.res.body).includes("Field isAdmin is not allowed."));
+    assert.ok(JSON.stringify(strict.res.body).includes("Field __proto__ is not allowed."));
+
+    const stripped = runWith(schema, body(), { stripUnknown: true });
+    assert.equal(stripped.nextCalled, true);
+    assert.deepEqual(Object.keys(stripped.req.body).sort(), ["name", "role"]);
+});
+
+// ---- make:validator: names written into generated code ----
+
+test("make:validator identifierError refuses non-identifiers and prototype keys", () => {
+    const { identifierError } = require("../dist/cli.cjs");
+    for (const ok of ["email", "firstName", "_id", "$ref"]) {
+        assert.equal(identifierError(ok), undefined, ok);
+    }
+    for (const bad of ["__proto__", "constructor", "prototype", "a: [], evil: (() => process.exit())(), b", "1abc", "a-b", "a\nb", ""]) {
+        assert.ok(identifierError(bad), JSON.stringify(bad));
+    }
+});

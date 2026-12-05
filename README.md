@@ -64,6 +64,17 @@ const errors = new Validator(schema).validate(dataPayload);
 app.post('/users', validate(schema, { role: ['user', 'admin'] }), controller.create);
 ```
 
+Fields the schema (and the enum whitelist) do not declare are let through by default. Since the body is often handed to `create`/`update` as is, turn on one of these options to prevent mass assignment (e.g. a client sending `isAdmin: true`):
+
+| Option | Effect |
+|--------|--------|
+| `forbidUnknown: true` | answers `400` with `Field <name> is not allowed.` for every undeclared field |
+| `stripUnknown: true` | removes undeclared fields from `req.body` before the controller runs (ignored when `forbidUnknown` is set) |
+
+```typescript
+app.post('/users', validate(schema, { role: ['user', 'admin'] }, { stripUnknown: true }), controller.create);
+```
+
 ## Security
 
 ### Breaking changes
@@ -75,6 +86,14 @@ app.post('/users', validate(schema, { role: ['user', 'admin'] }), controller.cre
 - **Fields are read as own properties only**: a payload that does not carry `toString`, `constructor`, `__proto__`… reads that field as `undefined` (so `required` fails) instead of using the inherited member. A schema or enum field named `__proto__` now reports its errors in the result instead of being silently dropped.
 - A `null` / `undefined` payload is validated as an empty one instead of throwing.
 - A `locale` / `country` option named after an `Object.prototype` member (`alpha`, `alphanumeric`, `identityCard`) falls back to the default pattern instead of throwing.
+- **String rules reject non-strings**: `digit`, `url`, `ipv4`, `ipv6`, `ip`, `dateTime`, `rc`, `issn`, `json` and `bn` return `false` for a number, array or object (`["123"]` passed `digit`, `5` passed `json`, `bn` threw on a number).
+- **`password`** accepts any character (special characters and spaces included) and requires **8 to 128** characters with at least one letter and one digit. It used to reject every special character and had no upper bound.
+- **`integer`** only accepts safe integers (`Number.isSafeInteger`): `1e300` is rejected.
+- **`latLong`** and **`divisibleBy`** require the whole value to be a decimal number (`"12abc,3"` and `"10abc"` used to pass).
+- **`creditCard`** rejects a value containing anything other than digits, spaces and dashes instead of dropping the other characters.
+- **`currency`**: an explicit `false` option (`allow_negatives`, `allow_decimal`…) is honoured; it used to fall back to the `true` default.
+- **`jwt`** requires three non-empty base64url segments (`".."` used to pass); **`email`** rejects the RFC 5322 specials `<>()[]\,;:"` anywhere in the address (markup such as `<script>` used to pass).
+- **`bn`** (ISBN) accepts ISBN-10/13 written with or without spaces/dashes; valid ISBNs used to be rejected.
 - Bug fixes that change results: `in` (ISIN) now checks the Luhn digit instead of throwing; `before` with a `format` no longer fails; `currency` is always anchored at the end of the value; `date` `delimiters` are escaped and grouped.
 
 ### Limits
