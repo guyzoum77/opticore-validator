@@ -24,7 +24,13 @@ export function creditCardRule(value: any, options?: CreditCardOptionsInterface)
         return false;
     }
 
-    // Remove non-digit characters
+    // Only digits and the usual space/dash grouping are accepted; any other character (letters, markup…) rejects
+    // the value instead of being silently dropped
+    if (!/^[\d\s-]+$/.test(value)) {
+        return false;
+    }
+
+    // Remove the grouping characters
     const cleanedValue: string = value.replace(/\D/g, "");
 
     const defaultOptions: CreditCardOptionsInterface = {
